@@ -14,7 +14,7 @@ allowed-tools:
 
 # p5.brush — AI Generative Art Skill
 
-You generate standalone HTML files that produce generative art using **p5.js 2.x** and **p5.brush v2**.
+You generate standalone HTML files that produce generative art using **p5.js 2.3.4** and **p5.brush 3.3.2**.
 
 **Library by [@acamposuribe](https://github.com/acamposuribe/p5.brush)**. Design custom brushes visually with the [Brush Maker](https://acamposuribe.github.io/p5.brush/tools/brush-maker.html).
 
@@ -26,40 +26,84 @@ You generate standalone HTML files that produce generative art using **p5.js 2.x
 2. **Plan the artwork** using the Artist's Mindset and Checklist (sections below) before writing any code
 3. You write a complete HTML file with an embedded p5.js sketch using the p5.brush API
 4. Save to a sensible location (e.g. `./output/<descriptive-name>.html` in the current project, or wherever the user specifies)
-5. Open in browser: `open <path>`
+5. **Render it and look at it** (see [Verify Before You Deliver](#verify-before-you-deliver)). A sketch can run without errors and still be blank, pale or bent out of shape
+6. Open in browser: `open <path>`
 
 ## Output Template
 
-Every generated file follows this structure:
+Every generated file follows this structure. Keep the versions, integrity hashes, frame CSS and helpers as they are, and replace the title, alt text, canvas size and painting.
 
 ```html
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>p5.brush — [title]</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/p5.brush@2.0.0-beta"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>[title] — p5.brush</title>
+  <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.min.js" integrity="sha384-Cs48F1uukMPysq29xNsf/FZL5ZNGsPfi6lDSGOxo6dypVFFiWO9Q3YbRKoXPPBii" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5.brush@3.3.2/dist/p5.brush.js" integrity="sha384-Vwj1fYOH+xEtKijbs+Y6Nk2vyCZVvLsf5lCbG/4rYj0GGxKzoJsWMEXrVYkAVVVs" crossorigin="anonymous"></script>
   <style>
-    html, body { margin: 0; padding: 0; overflow: hidden; background: #1a1a1a; display: flex; justify-content: center; align-items: center; height: 100vh; }
-    canvas { display: block; }
+    :root { color-scheme: dark; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #1a1a1a; }
+    /* The painting always fits the window. p5 sets inline sizes, hence !important. */
+    canvas {
+      display: block;
+      width: auto !important;
+      height: auto !important;
+      max-width: min(1200px, calc(100vw - 40px)); /* first value = sketch width */
+      max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
+    }
   </style>
 </head>
 <body>
 <script>
+const SEED = 42;
+
 function setup() {
-  createCanvas(800, 800, WEBGL);
-  brush.load();
-  // Shift WEBGL origin to top-left:
-  translate(-width / 2, -height / 2);
+  const canvas = createCanvas(1200, 800, WEBGL);
+  // Must come after createCanvas(), which resets the density to the screen's own
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
+  canvas.attribute('role', 'img');
+  canvas.attribute('aria-label', '[One sentence describing the finished picture]');
+  angleMode(DEGREES);
+  brush.scaleBrushes(3); // multiplies the current scale, so call it exactly once
+}
 
-  // Set background
-  background(245, 240, 235); // warm paper
+function draw() {
+  randomSeed(SEED);
+  noiseSeed(SEED); // vector fields come from noise(), so seed it too
+  translate(-width / 2, -height / 2); // WEBGL puts the origin in the centre
+  background(252, 248, 240); // warm paper
 
-  // Set a random seed for reproducibility
-  randomSeed(42);
+  // --- Paint back to front here ---
+  paintShape(
+    [[-40, 520], [260, 470], [620, 505], [940, 460], [1240, 500], [1240, 840], [-40, 840]],
+    '#7FAE45',
+    { wash: 180, fill: 170, tint: '#5E8F2E', bleed: 0.05, curve: 0.5 }
+  );
 
-  // --- Your generative art code here ---
+  noLoop();
+}
+
+/**
+ * Paints one closed shape: flat value first, watercolour on top.
+ * wash() sets how light or dark the shape reads. fill() adds texture and a soft edge.
+ */
+function paintShape(points, colour, { wash = 0, fill = 0, tint = colour, bleed = 0.06, curve = 0 } = {}) {
+  brush.noStroke();
+  brush.noHatch();
+  if (wash) brush.wash(colour, wash);
+  if (fill) {
+    brush.fill(tint, fill);
+    brush.fillBleed(bleed, 'out', null, bleed * 2); // tight bleed also gets a crisp, dried edge
+    brush.fillTexture(0.35, 0.3);
+  }
+  brush.beginShape(curve);
+  for (const [x, y] of points) brush.vertex(x, y);
+  brush.endShape(CLOSE);
+  brush.noWash();
+  brush.noFill();
 }
 </script>
 </body>
@@ -68,17 +112,23 @@ function setup() {
 
 ## CRITICAL RULES
 
-1. **Always use `WEBGL` mode**: `createCanvas(w, h, WEBGL)` — p5.brush v2 requires it
-2. **Always call `brush.load()`** in setup, after `createCanvas(w,h,WEBGL)`. Use `brush.load(buffer)` to target a `p5.Graphics` or `p5.Framebuffer`, and `brush.load()` to switch back
-3. **Shift origin**: `translate(-width/2, -height/2)` right after background to work in top-left coordinates
-4. **Angles follow `angleMode()`** — radians by default (matching p5). `brush.addField()` angles default to degrees unless you pass `{ angleMode: "radians" }`
-5. **`brush.arc()` is stroke-only** — it does NOT fill. `brush.circle()` and `brush.rect()` support stroke + fill + hatch
-6. **Use `randomSeed()`** for reproducible outputs — p5.brush syncs automatically (both `randomSeed()` and `noiseSeed()`)
-7. **Static sketches only need `setup()`** — no `draw()` loop needed. Use `draw()` only for animations with `brush.refreshField(frameCount/10)`
-8. **All drawing in one frame** — put everything in `setup()` for static art
-9. **Text labels: use HTML overlay, NOT p5 `text()`** — WEBGL mode requires TTF/OTF fonts loaded via `loadFont()` which is fragile with CDN fonts. For labeled artwork, use absolutely positioned HTML `<div>` elements over the canvas instead
-10. **Image brushes require `await`** — `brush.add()` returns a Promise for `type: "image"`. You must `await` it and declare `async function setup()`
-11. **Fill budget** — watercolor fills are expensive. Keep filled shape count reasonable (under ~50 for complex fills with high bleed). Use multi-pass washes only at focal areas; periphery can use single fills or stroke-only rendering
+1. **Always use `WEBGL` mode**: `createCanvas(w, h, WEBGL)`. p5.brush requires it
+2. **Pin exact versions**, as in the template. Never use `p5@2`, `@latest` or a bare package URL: the artwork changes when the library does. p5 2.4.0 also logs an error on every load because it looks for a translation file next to the page
+3. **`fill()` cannot make a dark or solid shape.** It is translucent at any opacity: `#2a2420` at opacity 180 comes out light grey. Set the value with `brush.wash(color, opacity)` and put `fill()` on top for texture. This is what `paintShape()` does
+4. **Always turn a vector field off** with `brush.noField()` straight after the strokes that need it. `brush.wiggle()` turns one on too. A field left on bends every later line, rectangle and circle
+5. **Seed both** `randomSeed()` and `noiseSeed()`. p5.brush follows both, and its fields are built from `noise()`. With only one seeded, every load paints a different picture
+6. **Set up in `setup()`, paint in `draw()`, end with `noLoop()`.** Call `brush.scaleBrushes()` once in `setup()`; it multiplies the current scale each time
+7. **Shift the origin**: `translate(-width / 2, -height / 2)` before painting, to work in top-left coordinates
+8. **Angles follow `angleMode()`**, radians by default. `brush.addField()` angles default to degrees unless you pass `{ angleMode: "radians" }`
+9. **`brush.arc()` is stroke-only.** `brush.circle()` and `brush.rect()` support stroke, wash, fill and hatch
+10. **Tiny circles turn square.** Below a radius of about 5, draw dots with `dab()` from `UTILITIES.md`
+11. **Paint mixes like pigment**, so yellow over blue turns green. For light (sun glow, lamplight, sky gradients) use plain p5 shapes, as in `glow()` in `UTILITIES.md`
+12. **Mixing plain p5 drawing with brush paint**: call `brush.load()` first. It pushes queued brush paint to the canvas, so later p5 shapes land on top
+13. **Do not reuse p5 names for your helpers.** `dot`, `box`, `circle` and `line` are p5 globals; `function dot()` stops the sketch from loading
+14. **Never hide errors.** No try/catch around the painting and no fallback scene. A failure must be visible
+15. **Text labels: use an HTML overlay, not p5 `text()`.** WEBGL mode needs a font file loaded via `loadFont()`
+16. **Image brushes require `await`**: `brush.add()` returns a Promise for `type: "image"`, so declare `async function setup()`
+17. **Paint cost**: a scene with 100-200 painted shapes and 500 strokes is fine. Large fills cost the most, so give small details a `wash` without a `fill`
 
 ---
 
@@ -141,10 +191,11 @@ function focalFade(x, y) {
 function renderAt(x, y) {
   let t = focalFade(x, y);
   return {
-    opacity: lerp(200, 60, t),
-    bleed: lerp(0.06, 0.5, t),
+    wash: lerp(240, 0, t),
+    fill: lerp(180, 70, t),
+    bleed: lerp(0.03, 0.25, t),
     texture: [lerp(0.15, 0.5, t), lerp(0.1, 0.4, t)],
-    weight: lerp(1.2, 0.3, t),
+    weight: lerp(1.8, 0.9, t),
     detail: t < 0.3 ? "full" : t < 0.6 ? "moderate" : "minimal"
   };
 }
@@ -155,34 +206,36 @@ function renderAt(x, y) {
 **Plan values BEFORE color.** Every compelling artwork has a clear pattern of darks, mid-tones, and lights. Without this, the piece looks flat regardless of how many colors you use.
 
 **The 3-value map:**
-- **Darks** (opacity 180-255, deep hues): Occupy ~20% of the canvas. Anchor the composition — strong darks near the focal point create drama and contrast.
-- **Mid-tones** (opacity 80-150): Occupy ~60% of the canvas. The connective tissue.
-- **Lights** (low opacity 20-60, or bare paper): Occupy ~20%. Create luminosity and breathing room. The most common mistake is filling lights with color — leave paper showing instead.
+- **Darks** (`wash` 230-255 in a deep hue, `fill` on top): about 20% of the canvas. Anchor the composition; strong darks near the focal point create drama and contrast.
+- **Mid-tones** (`wash` 80-200, or two or three stacked fills): about 60%. The connective tissue.
+- **Lights** (`fill` 40-90 with no wash, or bare paper): about 20%. Create luminosity and breathing room. The most common mistake is filling lights with color; leave paper showing instead.
+
+**What the numbers do in p5.brush 3.3.2:**
+
+| Call | Opacity | Result |
+|------|---------|--------|
+| `fill()` | below 30 | Barely visible. Only for a faint veil |
+| `fill()` | 40-90 | Light, airy wash. Paper dominates |
+| `fill()` | 100-160 | Normal watercolour, still clearly translucent |
+| `fill()` | 170-220 | Rich pigment, uneven, never solid |
+| `wash()` | 50-120 | Flat tint that lets lower layers through |
+| `wash()` | 230-255 | Solid colour. The only way to a true dark or a clean light over a dark |
 
 **Maximum contrast at the focal point**: Place your darkest dark directly adjacent to your lightest light at the focal area. This is the single most powerful technique for directing the viewer's eye.
 
-**Build value through layered washes, not single fills:**
+**Set value with a wash, then build richness with fills:**
 ```js
-// BAD: Single high-opacity fill (flat, lifeless)
+// BAD: fill() alone. However high the opacity, this stays pale
 brush.fill("#5C4D7D", 180);
 brush.polygon(mountainShape);
 
-// GOOD: Three transparent layers building richness
-brush.fill("#7B6BA0", 50);   // first wash — light
-brush.fillBleed(0.35, "out");
-brush.fillTexture(0.4, 0.3);
-brush.polygon(mountainShape);
-
-brush.fill("#5C4D7D", 40);   // second wash — darker, slightly inset
-brush.fillBleed(0.2, "out");
-brush.polygon(innerShape);
-
-brush.fill("#3A2D5C", 30);   // darkest accents — smallest area
-brush.fillBleed(0.1, "out");
-brush.polygon(shadowAccent);
+// GOOD: the wash sets the value, fills add texture and variation
+paintShape(mountainShape, "#7B6BA0", { wash: 170, fill: 160, tint: "#5C4D7D", bleed: 0.06 });
+paintShape(innerShape, "#5C4D7D", { fill: 150, bleed: 0.12 });   // deeper, looser
+paintShape(shadowAccent, "#3A2D5C", { fill: 180, bleed: 0.08 }); // smallest, darkest
 ```
 
-**Multi-pass washes count against the fill budget.** Use them at the focal point (2-3 passes) and for the 1-2 most important background elements. Peripheral areas get single-pass fills or stroke-only treatment.
+**Spend passes where they show.** Use 2-3 fills at the focal point and on the 1-2 most important background elements. Peripheral areas get one pass or strokes only.
 
 ### Color Theory for Generative Art
 
@@ -194,14 +247,14 @@ brush.polygon(shadowAccent);
 **Chromatic shadows — never use pure gray:**
 ```js
 // BAD: Gray shadow
-brush.fill("#888888", 80);
+brush.fill("#888888", 130);
 
 // GOOD: Chromatic shadow — complement of the light
 // Warm scene → cool purple-gray shadow
-brush.fill("#5A4B6E", 70);
+brush.fill("#5A4B6E", 130);
 
 // Cool scene → warm brown-gray shadow
-brush.fill("#7A6B5C", 70);
+brush.fill("#7A6B5C", 130);
 ```
 
 **The "mother color" principle**: Mix a small amount of one hue into EVERY color in the palette. This creates harmony — colors feel like they belong together even when they're different hues. In code, pre-shift your palette:
@@ -232,24 +285,25 @@ let shadow = harmonize("#4A3B5C", PALETTE.mother, 0.08);
 
 | Type | Visual Effect | p5.brush Translation | Where to Use |
 |------|--------------|---------------------|-------------|
-| **Hard / found** | Crisp, defined boundary | `fillBleed(0.03-0.08)` + optional stroke | Focal point, important structural lines |
-| **Soft** | Gradual transition | `fillBleed(0.25-0.4)` + no stroke | Secondary areas, natural forms |
-| **Lost** | Boundary dissolves into adjacent area | `fillBleed(0.5+)` + matching adjacent color at boundary | Background, atmospheric elements, where two similar values meet |
+| **Hard / found** | Crisp, defined boundary | `fillBleed(0.02-0.05, 'out', null, 0)` + optional stroke | Focal point, important structural lines |
+| **Soft** | Gradual transition | `fillBleed(0.08-0.15)` + no stroke | Secondary areas, natural forms |
+| **Lost** | Boundary dissolves into adjacent area | `fillBleed(0.2-0.3, 'out', null, 0.8)`, no wash, matching adjacent color at boundary | Background, atmospheric elements, where two similar values meet |
+
+Bleed grows faster than its value. Above about 0.4 the paint runs far outside the shape and floods its neighbours. The fourth argument is softness: 0 dries to a crisp line, 1 feathers into the paper.
 
 **Hard edge at focal (house against sky):**
 ```js
-brush.fill("#D4A060", 190);
-brush.fillBleed(0.05, "out");
-brush.set("HB", "#725741", 0.9);  // add stroke for definition
-brush.rect(houseX, houseY, w, h);
+paintShape(houseWall, "#E6BE84", { wash: 235, fill: 190, tint: "#CE9145", bleed: 0.02 });
+brush.set("2B", "#725741", 1.3);  // a few loose lines for definition
+brush.line(houseX, houseY, houseX, houseY + h);
 ```
 
 **Lost edge at periphery (distant mountain dissolving into sky):**
 ```js
 // Use a color close to the adjacent sky color + high bleed
 brush.noStroke();
-brush.fill("#A8B4C0", 45);        // shifted toward sky color
-brush.fillBleed(0.55, "out");     // high bleed = soft dissolving edge
+brush.fill("#A8B4C0", 90);                 // shifted toward sky color
+brush.fillBleed(0.25, "out", null, 0.8);   // loose and soft = dissolving edge
 brush.fillTexture(0.5, 0.4);
 brush.polygon(distantMountain);
 ```
@@ -277,12 +331,12 @@ brush.rect(x - 8, y - 20, 16, 40); // rectangle trunk
 
 // Suggested tree (artistic, alive) — prefer
 brush.noFill();
-brush.set("charcoal", "#3E2723", 2);
+brush.set("charcoal", "#3E2723", 1.5);
 brush.line(x, y, x - 2, y - 55);       // single trunk stroke
-brush.fill("#2E7D32", 60);
-brush.fillBleed(0.35, "out");
+brush.fill("#2E7D32", 150);
+brush.fillBleed(0.15, "out");
 brush.noStroke();
-brush.circle(x + 5, y - 50, 35, true); // irregular canopy, transparent
+brush.circle(x + 5, y - 50, 35, 0.4); // irregular canopy, transparent
 // No outline on canopy — let it dissolve
 ```
 
@@ -305,18 +359,22 @@ brush.circle(x + 5, y - 50, 35, true); // irregular canopy, transparent
 | `rotring` | Precise technical detail, clean hatching | Architectural detail, precise cross-hatching, technical illustration style |
 | `marker` | Flat bold color, graphic shapes, solid dots | Color blocking, strong accents, fruit dots, bold foreground marks |
 | `spray` | Atmospheric effects, spatter, granular texture | Rain, mist, speckled surfaces, breaking up flat areas, sand/gravel texture |
+| `pastel` | Broad, powdery colour | Soft masses and skies. Best with `brush.mass()` |
+| `crayon` | Waxy, broken colour | Bold childlike masses, dense foliage. Best with `brush.mass()` |
+
+**Weights**: these assume `brush.scaleBrushes(3)` on a 1200px canvas. Use 0.8-1.2 for fine lines, 1.3-2 for visible marks and above 2 for bold ones. Below 0.7 most brushes vanish. `pen` is the most solid line; `2H`, `HB`, `2B` and `cpencil` are grainy, so a thin line reads as dots.
 
 ### Watercolor Techniques in p5.brush
 
-**Wet-on-wet** — Overlapping fills while both have high bleed. The colors don't literally mix, but overlapping transparent shapes with similar bleed create the illusion of bleeding:
+**Wet-on-wet** — A fill whose edge touches a recent fill feathers into it, because the paper there is still wet. The effect fades over the next few fills, so paint the two shapes one after the other:
 ```js
 brush.noStroke();
-brush.fill("#D4785C", 50);
-brush.fillBleed(0.45, "out");
+brush.fill("#D4785C", 120);
+brush.fillBleed(0.2, "out", null, 0.8);
 brush.circle(300, 300, 80);
 
-brush.fill("#E8A87C", 45);
-brush.fillBleed(0.4, "out");
+brush.fill("#E8A87C", 110);
+brush.fillBleed(0.18, "out", null, 0.8);
 brush.circle(330, 310, 70);  // overlapping — colors interact
 ```
 
@@ -327,8 +385,8 @@ for (let i = 0; i < 8; i++) {
   let cx = random(width * 0.2, width * 0.8);
   let cy = random(50, 250);
   let r = random(80, 160);
-  brush.fill(harmonize("#B5D8F7", PALETTE.mother, 0.1), random(30, 55));
-  brush.fillBleed(random(0.3, 0.55), "out");
+  brush.fill(harmonize("#B5D8F7", PALETTE.mother, 0.1), random(40, 80));
+  brush.fillBleed(random(0.18, 0.28), "out", null, 0.8);
   brush.fillTexture(random(0.3, 0.5), random(0.2, 0.4));
   brush.circle(cx, cy, r);
 }
@@ -337,12 +395,12 @@ for (let i = 0; i < 8; i++) {
 **Glazing** — Multiple transparent layers of different hues over the same area to build color complexity:
 ```js
 // Glaze a warm tint over a cool wash (creates depth in shadows)
-brush.fill("#5B7D9A", 45);  // cool base
-brush.fillBleed(0.25, "out");
+brush.fill("#5B7D9A", 130);  // cool base
+brush.fillBleed(0.1, "out");
 brush.polygon(shape);
 
-brush.fill("#D4785C", 20);  // warm glaze over
-brush.fillBleed(0.3, "out");
+brush.fill("#D4785C", 60);  // warm glaze over
+brush.fillBleed(0.12, "out");
 brush.polygon(shape);        // same shape, different color = color mixing
 ```
 
@@ -350,7 +408,7 @@ brush.polygon(shape);        // same shape, different color = color mixing
 
 **Gestural strokes** — Confident, sweeping marks with pressure variation:
 ```js
-brush.set("charcoal", "#3E2723", 2.5);
+brush.set("charcoal", "#3E2723", 1.6);
 brush.spline([
   [100, 400],
   [250, 350, 1.5],   // high pressure at peak
@@ -362,12 +420,12 @@ brush.spline([
 ```js
 // Light value: single direction, wide spacing
 brush.hatch(18, 45, { rand: 0.15 });
-brush.hatchStyle("rotring", "#5A5A6E", 0.35);
+brush.hatchStyle("rotring", "#5A5A6E", 0.9);
 brush.polygon(lightArea);
 
 // Dark value: two directions, tight spacing
 brush.hatch(8, 45, { rand: 0.1 });
-brush.hatchStyle("rotring", "#3A3A4E", 0.5);
+brush.hatchStyle("rotring", "#3A3A4E", 1.2);
 brush.polygon(darkArea);
 brush.hatch(8, -30, { rand: 0.1 });
 brush.polygon(darkArea);
@@ -375,13 +433,14 @@ brush.polygon(darkArea);
 
 **Scumbling** — Short random strokes over a wash for broken texture:
 ```js
-brush.set("2B", "#5D4E3A", 0.6);
+brush.set("2B", "#5D4E3A", 1.3);
 brush.wiggle(3);
 for (let i = 0; i < 40; i++) {
   let x = randomGaussian(cx, 60);
   let y = randomGaussian(cy, 40);
   brush.line(x, y, x + random(-8, 8), y + random(-6, 6));
 }
+brush.noField(); // wiggle() switched a field on
 ```
 
 ### Mixed Media Combinations
@@ -389,33 +448,28 @@ for (let i = 0; i < 40; i++) {
 **Wash + selective pencil** (most natural-looking combination):
 ```js
 // 1. Lay watercolor wash first
-brush.noStroke();
-brush.fill("#7CB342", 65);
-brush.fillBleed(0.3, "out");
-brush.polygon(hillShape);
+paintShape(hillShape, "#A9C65A", { wash: 150, fill: 170, tint: "#7CB342", bleed: 0.06 });
 
 // 2. Add pencil marks ON TOP — but only at focal areas
-brush.noFill();
-brush.set("cpencil", "#4A6B2E", 0.5);
+brush.set("cpencil", "#4A6B2E", 1.6);
+brush.field("curved");
 for (let i = 0; i < 50; i++) {
   // Only add grass strokes near focal area
   let x = random(focalMinX, focalMaxX);
   let y = random(focalMinY, focalMaxY);
   brush.flowLine(x, y, random(15, 30), random(70, 110));
 }
+brush.noField();
 ```
 
 **Ink + wash** — Outline does NOT trace the fill exactly. Offsets and gaps create energy:
 ```js
 // Wash first — slightly larger area
-brush.noStroke();
-brush.fill("#81D4FA", 65);
-brush.fillBleed(0.2, "out");
-brush.polygon(riverShape);
+paintShape(riverShape, "#81D4FA", { fill: 170, bleed: 0.08 });
 
 // Ink outline — offset, not tracing the fill
 brush.noFill();
-brush.set("pen", "#1A5276", 0.7);
+brush.set("pen", "#1A5276", 1);
 // Only draw PARTS of the outline — leaving gaps
 brush.spline(riverLeftBank.slice(2, 8), 0.6); // partial left bank only
 ```
@@ -459,9 +513,9 @@ brush.endShape(CLOSE);
 brush.fillBleed(0.2, "out"); // used on sky, mountains, house, river...
 
 // GOOD: Vary by role
-brush.fillBleed(0.05, "out"); // focal point — crisp
-brush.fillBleed(0.25, "out"); // mid-ground — moderate
-brush.fillBleed(0.5, "out");  // distant bg — atmospheric
+brush.fillBleed(0.02, "out", null, 0);    // focal point — crisp
+brush.fillBleed(0.1, "out");              // mid-ground — moderate
+brush.fillBleed(0.25, "out", null, 0.8);  // distant bg — atmospheric
 ```
 
 ### 4. Sky as horizontal rectangle bands
@@ -471,14 +525,22 @@ brush.rect(0, 0, 1200, 280);   // blue band
 brush.rect(0, 180, 1200, 200); // lavender band
 brush.rect(0, 300, 1200, 150); // peach band
 
-// GOOD: Overlapping organic blooms
-for (let i = 0; i < 12; i++) {
-  let y = random(0, 400);
-  let t = y / 400;
-  let col = lerpColor(color("#6EA6D6"), color("#F0B088"), t);
-  brush.fill(col, random(25, 50));
-  brush.fillBleed(random(0.3, 0.55), "out");
-  brush.circle(random(width), y, random(100, 250));
+// GOOD: a smooth p5 gradient carries the colour change...
+noStroke();
+beginShape(QUAD_STRIP);
+for (const [stop, colour] of [[0, "#9CC6EA"], [0.4, "#E3CBE0"], [0.6, "#F8D58E"]]) {
+  fill(colour);
+  vertex(0, stop * height);
+  vertex(width, stop * height);
+}
+endShape();
+
+// ...and a few loose blooms on top keep it from looking printed
+for (let i = 0; i < 4; i++) {
+  brush.noStroke();
+  brush.fill("#8FBCE4", random(35, 50));
+  brush.fillBleed(0.25, "out", null, 0.8);
+  brush.circle(random(width), random(0, 200), random(160, 230));
 }
 ```
 
@@ -508,13 +570,14 @@ drawTreeLoose(secondaryX, secondaryY);
 drawTreeSuggested(distantX, distantY);
 ```
 
-### 7. No underpainting
+### 7. Darks made with fill()
 ```js
-// BAD: Single-pass opaque fill
-brush.fill("#5C4D7D", 180);
+// BAD: still pale, at any opacity
+brush.fill("#2a2420", 255);
 brush.polygon(shape);
 
-// GOOD: Layered transparent passes (see Value Structure section)
+// GOOD: wash for value, fill for texture (see Value Structure)
+paintShape(shape, "#2a2420", { wash: 250, fill: 170, tint: "#17101c" });
 ```
 
 ### 8. Fence posts / elements at exact intervals
@@ -556,14 +619,28 @@ for (let i = 0; i < 8; i++) {
 ### 10. No color temperature variation
 ```js
 // BAD: All greens are the same temperature
-brush.fill("#7CB342", 80); // green hill
-brush.fill("#6B9E4A", 70); // another green hill
-brush.fill("#4E8C2A", 60); // yet another green hill
+brush.fill("#7CB342", 150); // green hill
+brush.fill("#6B9E4A", 150); // another green hill
+brush.fill("#4E8C2A", 150); // yet another green hill
 
 // GOOD: Cool green in shadow, warm green in light
-brush.fill("#5B8A4E", 80); // cool blue-green — shadowed slope
-brush.fill("#A4B844", 70); // warm yellow-green — sunlit slope
-brush.fill("#7B9E52", 60); // neutral — transition area
+brush.fill("#5B8A4E", 150); // cool blue-green — shadowed slope
+brush.fill("#A4B844", 150); // warm yellow-green — sunlit slope
+brush.fill("#7B9E52", 150); // neutral — transition area
+```
+
+### 11. A vector field left on
+```js
+// BAD: the house below is bent by the grass's field
+brush.field("curved");
+drawGrassStrokes();
+drawHouse();
+
+// GOOD
+brush.field("curved");
+drawGrassStrokes();
+brush.noField();
+drawHouse();
 ```
 
 ---
@@ -581,10 +658,27 @@ brush.fill("#7B9E52", 60); // neutral — transition area
 - [ ] **Negative space**: At least 15% of canvas is breathing room (bare paper or faintest wash).
 - [ ] **Irregular spacing**: All element positions use jitter/noise/clustering, not uniform intervals.
 - [ ] **Brush variety**: Using 3+ brushes with distinct purposes (not just different colors on the same brush).
-- [ ] **Variable bleed**: `fillBleed` ranges from tight (≤0.08) at focal to loose (≥0.4) at periphery.
-- [ ] **Layered washes**: Focal area uses 2-3 transparent passes to build richness.
+- [ ] **Variable bleed**: `fillBleed` ranges from tight (about 0.02) at focal to loose (0.2-0.3) at periphery.
+- [ ] **Real darks**: Every dark or solid shape has a `wash` of 230 or more. None relies on `fill()` alone.
+- [ ] **Layered paint**: Focal area uses a wash plus 2-3 fills to build richness.
 - [ ] **Composition framework**: The piece follows a recognizable layout (rule of thirds, S-curve, steelyard, etc.), not just back-to-front stacking.
-- [ ] **Fill budget**: Total filled shapes ≤ 50. Multi-pass washes reserved for focal area.
+- [ ] **Fields off**: Every `brush.field()` and `brush.wiggle()` is followed by `brush.noField()`.
+- [ ] **Alt text**: `aria-label` describes the finished picture, not the plan.
+
+---
+
+## VERIFY BEFORE YOU DELIVER
+
+Render the file and look at the result. Use whatever is available: a browser tool, Playwright, or the project's own tests. Check that:
+
+1. **The console is clean** and exactly one canvas is visible.
+2. **The picture matches the plan.** Name each element you meant to paint and find it. The usual failures are fills too faint to see, darks that came out pale, and shapes bent by a field.
+3. **Two loads are identical.** If they differ, something is unseeded.
+4. **It fits** a phone (390x844) and a small laptop (1280x720) without cropping.
+
+Fix what you find and render again. Expect two or three rounds; opacity and bleed are hard to predict from code. If you cannot render it, say so when you hand it over.
+
+If the project has a gallery, thumbnails or composition tests, add the new piece to them.
 
 ---
 
@@ -593,10 +687,10 @@ brush.fill("#7B9E52", 60); // neutral — transition area
 ### Setup & Config
 
 ```js
-brush.load()              // Initialize. Call in setup() after createCanvas(w,h,WEBGL)
 brush.load(buffer)        // Target a p5.Graphics or p5.Framebuffer
-brush.load()              // Switch back to main canvas
-brush.scaleBrushes(scale) // Scale all default brush params (weight, scatter, spacing)
+brush.load()              // Back to the main canvas. Also pushes queued paint to the canvas
+                          // The main canvas needs no load() call: it starts on first use
+brush.scaleBrushes(scale) // Multiply weight, scatter and spacing of all brushes. Call once
 brush.instance(p)         // For p5 instance mode — call before setup/draw
 ```
 
@@ -606,10 +700,10 @@ Fields guide brush strokes along organic paths. Activate before drawing.
 
 ```js
 brush.field("waves")       // Activate: "hand", "curved", "zigzag", "waves", "seabed", "spiral", "columns"
-brush.noField()            // Deactivate
-brush.wiggle(5)            // Shorthand: activate "hand" field with intensity (1-10)
+brush.noField()            // Deactivate. Always call this when the strokes are done
+brush.wiggle(5)            // Activate the "hand" field with intensity (1-10). Needs noField() too
 brush.refreshField(t)      // Update field for animation (use frameCount/10 in draw())
-brush.listFields()         // Returns array of available field names
+brush.listFields()         // Returns array of available field names. An unknown name throws
 ```
 
 Custom field:
@@ -643,8 +737,10 @@ brush.pick("2B")           // Select brush without changing color/weight
 | `charcoal` | pencil | Heavy texture, wide scatter |
 | `spray` | spray | Scattered dots |
 | `marker` | marker | Flat, solid strokes |
-| `marker2` | marker | Marker variant |
-| `hatch_brush` | hatch | Clean lines for hatching |
+| `pastel` | spray | Broad and powdery |
+| `crayon` | pencil | Waxy, broken colour |
+
+These 11 are the full list. Any other name throws.
 
 **Custom brush types:**
 
@@ -695,14 +791,25 @@ brush.strokeWeight(2)           // Weight multiplier
 brush.noStroke()                // Disable stroke
 ```
 
+### Wash (flat colour)
+
+```js
+brush.wash("#2a2420", 245)           // Color + opacity (0-255). Solid at 230+, no texture or bleed
+brush.noWash()                       // Disable wash
+```
+
+Wash and fill can be active together: the wash is painted first, the fill on top.
+
 ### Fill (Watercolor)
 
 ```js
-brush.fill("#4a90d9", 150)           // Color + opacity (0-255), activate fill
-brush.fill(244, 15, 24, 75)          // RGB + opacity
-brush.fillBleed(0.5, "out")          // Edge bleed: strength 0-1, direction "out"/"in"
-brush.fillTexture(0.5, 0.3)          // Texture: strength 0-1, border intensity 0-1
-brush.noFill()                       // Disable fill
+brush.fill("#4a90d9", 150)              // Color + opacity (0-255), activate fill. Always translucent
+brush.fill(244, 15, 24, 75)             // RGB + opacity. p5.Color objects work too
+brush.fillBleed(0.1, "out")             // Edge bleed: strength 0-1 (stay under 0.4), "out"/"in"
+brush.fillBleed(0.2, "out", null, 0.8)  // + flow angle (null = random) and softness 0-1
+brush.fillTexture(0.35, 0.3)            // Granulation 0-1, pigment ring at the edge 0-1
+brush.fillTexture(0.35, 0.3, false, 0)  // + scatter layers on/off, warm/cool pigment split 0-1
+brush.noFill()                          // Disable fill
 ```
 
 ### Hatch
@@ -715,6 +822,14 @@ brush.noHatch()
 brush.hatchArray(polygons)                // Hatch across multiple Polygon objects at once
 ```
 
+### Mass (hand-filled tone)
+
+```js
+brush.mass("crayon", "#2A5020", { strength: 0.9, precision: 0.5 })  // Layered strokes fill the shape
+brush.mass("HB", "#2a2a2a", { style: "scribble", length: 60 })      // Back-and-forth scribble
+brush.noMass()
+```
+
 ### Drawing Primitives
 
 **Lines & curves** (stroke only):
@@ -725,16 +840,16 @@ brush.spline([[x1,y1], [x2,y2,pressure], ...], curvature)  // 0-1 curvature
 brush.arc(x, y, radius, startAngle, endAngle)  // STROKE ONLY, follows angleMode()
 ```
 
-**Shapes** (support stroke + fill + hatch):
+**Shapes** (support stroke, wash, fill, hatch and mass):
 ```js
 brush.rect(x, y, w, h)                     // Default: top-left corner mode
 brush.rect(x, y, w, h, "center")           // Center mode
-brush.circle(x, y, radius)                 // Supports stroke + fill + hatch
-brush.circle(x, y, radius, true)           // With hand-drawn irregularity
+brush.circle(x, y, radius)                 // Turns square below a radius of about 5
+brush.circle(x, y, radius, 0.4)            // Hand-drawn irregularity, 0-1
 brush.polygon([[x1,y1], [x2,y2], ...])     // Not affected by vector fields
 ```
 
-**Custom shapes** (support stroke + fill + hatch, affected by fields):
+**Custom shapes** (support stroke, wash, fill, hatch and mass; affected by fields):
 ```js
 brush.beginShape(0.5)        // curvature 0-1
 brush.vertex(x, y)           // or brush.vertex(x, y, pressure)
@@ -791,13 +906,14 @@ pos.reset();                   // Reset plotted distance
 brush.wiggle(3);
 brush.set("2B", "#333", 1);
 brush.line(100, 100, 400, 300);
+brush.noField();
 ```
 
 ### Watercolor blobs
 ```js
 brush.noStroke();
-brush.fill("#4a90d9", 100);
-brush.fillBleed(0.6, "out");
+brush.fill("#4a90d9", 150);
+brush.fillBleed(0.25, "out", null, 0.8);
 brush.fillTexture(0.5, 0.3);
 brush.rect(200, 200, 300, 300);
 ```
@@ -806,8 +922,8 @@ brush.rect(200, 200, 300, 300);
 ```js
 brush.noFill();
 brush.hatch(5, 45, { rand: 0.1 });
-brush.hatchStyle("rotring", "#444", 0.5);
-brush.set("pen", "#222", 0.8);
+brush.hatchStyle("rotring", "#444", 0.9);
+brush.set("pen", "#222", 1);
 brush.rect(100, 100, 300, 300);
 // Layer second direction:
 brush.hatch(5, -45, { rand: 0.1 });
@@ -817,17 +933,18 @@ brush.rect(100, 100, 300, 300);
 ### Flow field lines
 ```js
 brush.field("curved");
-brush.set("cpencil", "#8B4513", 0.8);
+brush.set("cpencil", "#8B4513", 1.4);
 for (let i = 0; i < 200; i++) {
-  brush.flowLine(random(width), random(height), random(100, 400), random(TWO_PI));
+  brush.flowLine(random(width), random(height), random(100, 400), random(360)); // angleMode(DEGREES)
 }
+brush.noField();
 ```
 
 ### Filled circle with watercolor
 ```js
 brush.noStroke();
 brush.fill("#e85d75", 120);
-brush.fillBleed(0.4);
+brush.fillBleed(0.15);
 brush.circle(400, 400, 100);
 ```
 
@@ -841,29 +958,30 @@ brush.field("curved");
 for (let i = 0; i < rows; i++) {
   for (let j = 0; j < cols; j++) {
     if (random() < 0.1) {
-      brush.fill(random(palette), random(80, 140));
-      brush.fillBleed(random(0.05, 0.4));
+      brush.fill(random(palette), random(120, 200));
+      brush.fillBleed(random(0.03, 0.2));
       brush.fillTexture(0.55, 0.5);
     } else {
       brush.set(random(["2H", "HB", "charcoal"]), random(palette));
-      brush.hatchStyle(random(["marker", "marker2"]), random(palette));
+      brush.hatchStyle(random(["marker", "crayon"]), random(palette));
       brush.hatch(random(10, 60), random(0, 180));
     }
     brush.rect(border/2 + cw * j, border/2 + rh * i, cw, rh);
     brush.noStroke(); brush.noFill(); brush.noHatch();
   }
 }
+brush.noField();
 ```
 
 ## Design Tips
 
 - **Paper colors**: warm `(245, 240, 235)`, cream `(252, 248, 240)`, cool white `(248, 248, 252)`, dark `(30, 30, 35)`
-- **Layering**: Draw background elements first (light opacity), then foreground (higher opacity). Multiple passes build depth.
+- **Layering**: Draw background elements first (light washes and fills), then foreground (heavier washes). Multiple passes build depth.
 - **Organic variation**: Use `random()` and `noise()` for position, size, color shifts. Avoid exact repetition.
 - **Color palettes**: Pick 3-5 colors. Vary saturation/brightness with `random()` for natural feel.
 - **Composition**: Use rule of thirds, S-curve, or steelyard layouts. Leave breathing room.
 - **Texture stacking**: Combine hatching + watercolor fill + pencil outlines for rich mixed-media effects. But NOT on every element — reserve for focal area.
-- **Scale**: `brush.scaleBrushes(2)` for larger canvases (1200+px) so strokes stay visible.
+- **Scale**: `brush.scaleBrushes(3)` suits a 1200px canvas. Without it, strokes are too thin to see.
 - **p5 transforms work**: `push()`, `pop()`, `translate()`, `rotate()`, `scale()` — brush state is saved/restored automatically alongside p5's state.
 - **Atmospheric perspective**: Distant objects → lighter, cooler, softer edges, less detail. Near objects → darker, warmer, harder edges, more detail.
 - **Break symmetry**: If you place something on the left, balance it with something different on the right — not a mirror image.

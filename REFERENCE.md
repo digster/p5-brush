@@ -122,9 +122,9 @@ Primary medium for natural scenes with atmospheric depth.
 ```
 Layers (bottom to top):
 1. Sky:         noStroke + fill (circle blooms) — cpencil or 2H for texture accents
-2. Distance:    noStroke + fill (high bleed, low opacity) — NO stroke outlines
-3. Mid-ground:  noStroke + fill (medium bleed) + sparse cpencil flow lines
-4. Focal area:  fill (low bleed) + HB stroke (selective) + multi-pass wash
+2. Distance:    light wash + fill (soft edge) — NO stroke outlines
+3. Mid-ground:  medium wash + fill + sparse cpencil flow lines
+4. Focal area:  solid wash + 2-3 fills (crisp edge) + selective 2B or pen stroke
 5. Foreground:  charcoal gestural marks + cpencil detail + scattered marker accents
 6. Finishing:   spray for atmospheric spatter, 2H for finest details at focal
 ```
@@ -156,8 +156,8 @@ Precise, delicate rendering with controlled color.
 
 ```
 Layers:
-1. Faint pencil outline: 2H at 0.3 weight — structural guide
-2. Light wash layers: fill with low bleed (0.08-0.15) — build color gradually
+1. Faint pencil outline: 2H at 0.9 weight — structural guide
+2. Light layers: fill at 60-120 with low bleed (0.02-0.05) — build color gradually
 3. Detail strokes: cpencil for veins, texture, gradation
 4. Hatch shading: rotring for form-describing hatching on stems/leaves
 5. Fine accents: 2H for stamens, edge highlights, tiny detail
@@ -242,8 +242,8 @@ function drawOrganicSky(palette, horizonY) {
     let y = random(0, horizonY * 0.7);
     let t = y / horizonY;
     let col = lerpColor(color(palette.main[4]), color(palette.main[0]), t);
-    brush.fill(col, random(20, 40));
-    brush.fillBleed(random(0.4, 0.6), "out");
+    brush.fill(col, random(40, 70));
+    brush.fillBleed(random(0.2, 0.28), "out", null, 0.8);
     brush.fillTexture(random(0.35, 0.5), random(0.25, 0.4));
     brush.circle(random(width * 0.1, width * 0.9), y, random(150, 300));
   }
@@ -251,8 +251,8 @@ function drawOrganicSky(palette, horizonY) {
   // Smaller accent blooms near horizon
   for (let i = 0; i < 4; i++) {
     let y = random(horizonY * 0.5, horizonY * 0.9);
-    brush.fill(palette.main[2], random(25, 45));
-    brush.fillBleed(random(0.3, 0.5), "out");
+    brush.fill(palette.main[2], random(45, 75));
+    brush.fillBleed(random(0.15, 0.25), "out", null, 0.8);
     brush.circle(random(width), y, random(60, 140));
   }
 }
@@ -265,11 +265,12 @@ Modulate color, contrast, and detail based on distance from foreground.
 // depth: 0 = far background, 1 = near foreground
 function atmosphericParams(depth) {
   return {
-    opacity: lerp(35, 180, depth),
-    bleed: lerp(0.5, 0.08, depth),
+    wash: lerp(60, 235, depth),
+    fill: lerp(90, 180, depth),
+    bleed: lerp(0.2, 0.03, depth),
     saturation: lerp(0.3, 1.0, depth),     // desaturate distance
     temperatureShift: lerp(0.25, 0, depth), // shift to cool at distance
-    strokeWeight: lerp(0.2, 1.2, depth),
+    strokeWeight: lerp(0.8, 2, depth),
     detail: depth > 0.7 ? "full" : depth > 0.3 ? "moderate" : "minimal"
   };
 }
@@ -295,8 +296,8 @@ function drawReflection(bankElements, waterSurface, waterBottom) {
 
     // Reflected color: cooler, less saturated, more transparent
     let reflColor = atmosphericColor(elem.color, 0.3);
-    brush.fill(reflColor, elem.opacity * 0.35);
-    brush.fillBleed(elem.bleed + 0.2, "out"); // softer in reflection
+    brush.fill(reflColor, elem.fill * 0.6);
+    brush.fillBleed(elem.bleed + 0.1, "out", null, 0.8); // softer in reflection
     brush.fillTexture(0.4, 0.3);
 
     // Slightly distorted shape
@@ -305,7 +306,7 @@ function drawReflection(bankElements, waterSurface, waterBottom) {
 
   // Horizontal ripple lines over reflection
   brush.noFill();
-  brush.set("2H", "#E1F5FE", 0.3);
+  brush.set("cpencil", "#E1F5FE", 1.4);
   for (let y = waterSurface + 10; y < waterBottom; y += random(15, 30)) {
     let x1 = random(0, width * 0.3);
     let x2 = x1 + random(40, 120);
@@ -355,7 +356,7 @@ function drawGrassField(horizonY, bottomY, focalX, focalY) {
     if (depth < 0.3 && random() > 0.4) continue;
 
     let x = random(0, width);
-    let w = lerp(0.15, 0.6, depth);
+    let w = lerp(0.9, 2.1, depth);
     let len = lerp(8, 35, depth);
 
     // More detail near focal point
