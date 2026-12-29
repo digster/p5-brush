@@ -4,6 +4,82 @@ Companion to `SKILL.md`. These are **code patterns to inline** into generated HT
 
 Include only the utilities a specific sketch actually uses. Don't inline all of them.
 
+All patterns assume the template in `SKILL.md`: `angleMode(DEGREES)`, `brush.scaleBrushes(3)` and the `paintShape()` helper.
+
+---
+
+## Paint & Light
+
+### withField
+Run strokes inside a vector field and always switch it off again. A field left on bends everything drawn later.
+
+```js
+function withField(name, strokes) {
+  brush.field(name);
+  strokes();
+  brush.noField();
+}
+
+// Usage:
+// withField("curved", () => {
+//   brush.set("cpencil", "#3F7A22", 1.6);
+//   for (let i = 0; i < 200; i++) brush.flowLine(random(width), random(500, 780), 24, random(72, 108));
+// });
+```
+
+### blob
+An uneven round outline for canopies, clouds, stones and the sun. Pass it to `paintShape()` with `curve: 0.5`.
+
+```js
+// wobble: how far each point may stray from the ellipse (0-0.3)
+function blob(x, y, rx, ry = rx, wobble = 0.12) {
+  const points = [];
+  const count = 13;
+  const turn = random(360);
+  for (let i = 0; i < count; i++) {
+    const angle = turn + (i / count) * 360 + random(-6, 6);
+    const reach = 1 + random(-wobble, wobble);
+    points.push([x + rx * reach * cos(angle), y + ry * reach * sin(angle)]);
+  }
+  return points;
+}
+
+// Usage: a tree canopy with shade on one side and light on the other
+// paintShape(blob(400, 300, 80, 64), "#5E9A4A", { wash: 150, fill: 200, tint: "#2E7D32", bleed: 0.09, curve: 0.5 });
+// paintShape(blob(376, 324, 50, 36), "#1B5E20", { fill: 190, bleed: 0.14, curve: 0.5 });
+// paintShape(blob(424, 278, 40, 30), "#A8CC4E", { wash: 60, fill: 150, bleed: 0.14, curve: 0.5 });
+```
+
+### dab
+A small solid dot for fruit, flowers and doorknobs. `brush.circle()` turns square below a radius of about 5.
+
+```js
+function dab(x, y, radius, colour) {
+  brush.noStroke();
+  brush.wash(colour, 245);
+  brush.polygon(blob(x, y, radius, radius, 0.1));
+  brush.noWash();
+}
+```
+
+### glow
+A soft pool of light for lamps, windows and the sun. Plain p5 circles add light, while brush paint would mix like pigment and turn yellow over blue into green.
+
+```js
+// rgb: [r, g, b] of the light, strength: alpha at the centre of each ring (5-15)
+function glow(x, y, reach, [r, g, b], strength) {
+  brush.load(); // push queued brush paint to the canvas so the glow lands on top
+  noStroke();
+  for (let radius = reach; radius > 4; radius -= reach / 40) {
+    fill(r, g, b, map(radius, reach, 0, 0, strength)); // fades in, so there is no visible rim
+    circle(x, y, radius * 2);
+  }
+}
+
+// Usage:
+// glow(742, 300, 190, [255, 205, 120], 9);
+```
+
 ---
 
 ## Spacing & Positioning
@@ -73,19 +149,18 @@ function focalFade(x, y) {
 function renderParams(x, y) {
   let t = focalFade(x, y);
   return {
-    opacity: lerp(200, 55, t),
-    bleed: lerp(0.06, 0.5, t),
+    wash: lerp(240, 0, t),
+    fill: lerp(180, 70, t),
+    bleed: lerp(0.03, 0.25, t),
     texture: [lerp(0.15, 0.5, t), lerp(0.1, 0.4, t)],
-    weight: lerp(1.2, 0.3, t),
+    weight: lerp(1.8, 0.9, t),
     detail: t < 0.3 ? "full" : t < 0.6 ? "moderate" : "minimal"
   };
 }
 
 // Usage example:
 // let rp = renderParams(treeX, treeY);
-// brush.fill(treeColor, rp.opacity);
-// brush.fillBleed(rp.bleed, "out");
-// brush.fillTexture(...rp.texture);
+// paintShape(treeShape, treeColor, { wash: rp.wash, fill: rp.fill, bleed: rp.bleed });
 // if (rp.detail === "full") { /* add hatching, extra passes */ }
 // if (rp.detail === "minimal") { /* stroke only, no fill */ }
 ```
@@ -181,33 +256,12 @@ function organicVertices(x1, y1, x2, y2, segments, amplitude, nScale) {
 // brush.polygon(ridge);
 ```
 
-### closedOrganicShape
-Generate a complete closed organic shape (blob) around a center point.
-
-```js
-function closedOrganicShape(cx, cy, radiusX, radiusY, points, wobble) {
-  let verts = [];
-  for (let i = 0; i < points; i++) {
-    let angle = (TWO_PI / points) * i;
-    let r = 1 + (noise(i * 0.5, cx * 0.01) - 0.5) * wobble;
-    let x = cx + cos(angle) * radiusX * r;
-    let y = cy + sin(angle) * radiusY * r;
-    verts.push([x, y]);
-  }
-  return verts;
-}
-
-// Usage: organic cloud shape
-// let cloudShape = closedOrganicShape(400, 120, 80, 35, 8, 0.4);
-// brush.polygon(cloudShape);
-```
-
 ---
 
 ## Layered Rendering
 
 ### layeredWash
-Apply multiple transparent wash layers to build color richness. Most impactful at the focal area.
+Stack transparent fills to build color richness. Most impactful at the focal area. Fills stay translucent however many you stack, so for a dark shape paint a `wash` underneath first.
 
 ```js
 // shape: vertex array for brush.polygon()
@@ -224,7 +278,7 @@ function layeredWash(shape, layers) {
 
   for (let layer of layers) {
     brush.fill(layer.color, layer.opacity);
-    brush.fillBleed(layer.bleed || 0.25, "out");
+    brush.fillBleed(layer.bleed || 0.1, "out");
     brush.fillTexture(layer.texture || 0.35, layer.textureBorder || 0.25);
 
     if (layer.inset && layer.inset > 0) {
@@ -242,9 +296,9 @@ function layeredWash(shape, layers) {
 
 // Usage: rich mountain with 3 passes
 // layeredWash(mountainShape, [
-//   { color: "#7B6BA0", opacity: 45, bleed: 0.35 },              // light base
-//   { color: "#5C4D7D", opacity: 35, bleed: 0.2, inset: 0.1 },  // darker mid
-//   { color: "#3A2D5C", opacity: 25, bleed: 0.1, inset: 0.25 }  // darkest accent
+//   { color: "#7B6BA0", opacity: 150, bleed: 0.12 },              // light base
+//   { color: "#5C4D7D", opacity: 160, bleed: 0.1, inset: 0.1 },   // darker mid
+//   { color: "#3A2D5C", opacity: 180, bleed: 0.06, inset: 0.25 }  // darkest accent
 // ]);
 ```
 
@@ -284,7 +338,8 @@ Add subtle paper grain texture. Use as a final overlay pass.
 function paperGrain(density, grainColor, grainAlpha) {
   density = density || 1500;
   grainColor = grainColor || [97, 78, 59];
-  grainAlpha = grainAlpha || 10;
+  grainAlpha = grainAlpha || 14;
+  brush.load(); // put the grain on top of any queued brush paint
   stroke(...grainColor, grainAlpha);
   for (let i = 0; i < density; i++) {
     point(random(width), random(height));
@@ -301,7 +356,7 @@ function colorEchoes(echoColor, count, opacity, sizeRange) {
   brush.noStroke();
   brush.noHatch();
   brush.fill(echoColor, opacity);
-  brush.fillBleed(random(0.3, 0.5), "out");
+  brush.fillBleed(random(0.15, 0.25), "out", null, 0.8);
   brush.fillTexture(0.4, 0.3);
   for (let i = 0; i < count; i++) {
     let x = random(width * 0.1, width * 0.9);
@@ -313,5 +368,5 @@ function colorEchoes(echoColor, count, opacity, sizeRange) {
 }
 
 // Usage: echo the accent color across the composition
-// colorEchoes(PALETTE.accent, 4, 15, [30, 80]);
+// colorEchoes(PALETTE.accent, 4, 45, [30, 80]); // below 30 the echo is invisible
 ```
